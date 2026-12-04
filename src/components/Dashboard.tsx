@@ -14,6 +14,7 @@ import { useWatchlist } from "@/lib/watchlist";
 import { usePaperAlgo } from "@/lib/algo/usePaperAlgo";
 import { cachedData, isMarketData, mergeMarketData, SNAPSHOT_KEY } from "@/lib/marketData/clientSnapshot";
 import PaperAlgoDashboard from "./algo/PaperAlgoDashboard";
+import OrderFlow from "./OrderFlow";
 
 export default function Dashboard({ initialData }: { initialData: MarketData }) {
   const [data, setData] = useState(initialData);
@@ -102,13 +103,14 @@ export default function Dashboard({ initialData }: { initialData: MarketData }) 
       setLoading(true);
       setSymbol(next);
     }
-    document.getElementById("market-chart")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (active === "Order Flow") { setActive("Pulse"); setWatchOnly(false); }
+    requestAnimationFrame(() => document.getElementById("market-chart")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
   function navigate(tab: Tab) {
     setActive(tab);
     setWatchOnly(tab === "Watchlist");
     if (tab === "Pulse") window.scrollTo({ top: 0, behavior: "smooth" });
-    else requestAnimationFrame(() => document.getElementById(tab === "Paper Algo" ? "paper-algo" : tab === "Sector Flow" ? "sector-flow" : "scanner")?.scrollIntoView({ behavior: "smooth" }));
+    else requestAnimationFrame(() => document.getElementById(tab === "Order Flow" ? "order-flow" : tab === "Paper Algo" ? "paper-algo" : tab === "Sector Flow" ? "sector-flow" : "scanner")?.scrollIntoView({ behavior: "smooth" }));
   }
   function selectRotationSector(sector: Sector | null) {
     setRotationSector(sector);
@@ -146,7 +148,8 @@ export default function Dashboard({ initialData }: { initialData: MarketData }) 
         </div>
         <div role="status" className={`mb-5 flex items-start gap-2 rounded-lg border px-3 py-2 text-[10px] leading-relaxed ${data.source === "yahoo" && !error ? "border-[#29372b] bg-[#141c15] text-[#9db692]" : "border-[#3c3526] bg-[#1c1913] text-[#bdac85]"}`}><Info size={13} className="mt-px shrink-0" /><span>{error || sourceNotice}{storageError && ` ${storageError}`}</span><span className="ml-auto hidden shrink-0 items-center gap-1.5 sm:flex"><Clock3 size={11} /> 30m cache</span></div>
         {active === "Paper Algo" && <PaperAlgoDashboard algo={algo} data={data} selectedSymbol={paperSymbol} onSymbolChange={(next) => { setPaperSymbol(next); selectSymbol(next); }} />}
-        {active !== "Paper Algo" && <>
+        {active === "Order Flow" && <OrderFlow data={data} watchlist={watchlist} onToggleWatch={toggleWatch} onPaperTrade={(next) => { setPaperSymbol(next); navigate("Paper Algo"); }} />}
+        {active !== "Paper Algo" && active !== "Order Flow" && <>
         <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
             { label: "MARKET SENTIMENT", value: sentiment, detail: `${data.breadth.advances} of ${breadthCount} observed stocks advancing`, icon: Activity, color: sentiment === "Bearish" ? "text-loss" : "text-gain" },

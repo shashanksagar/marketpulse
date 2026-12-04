@@ -49,6 +49,36 @@ npm start
 - Scanner rows open Paper Trade / Backtest for that stock. Open paper positions
   appear as Entry / Stop / Target horizontal lines on the symbol's chart.
 
+## Order Flow terminal
+
+The **Order Flow** tab adds a screenshot-inspired neon market terminal without
+replacing Pulse, Screeners, Watchlist or Paper Algo:
+
+- Linked multi-stock intraday return lines, a return-distribution rail, ranked
+  green/red stock tiles, top advancing/declining movers and stock-detail dialogs.
+- Company/symbol search, sector/direction filters, shared local watchlist,
+  24-stock pagination, line/tile highlighting and optional fullscreen.
+- Desktop multi-panel layout; mobile Stock map / Flow chart / Top movers views.
+- Stock details include observed 5-minute candlesticks and bar volume, IST time,
+  pan/zoom/crosshair, quote metrics and Paper trade / Backtest navigation.
+
+`GET /api/order-flow?symbols=RELIANCE.NS,TCS.NS` accepts 1-12 configured symbols.
+Yahoo's public five-minute history is fetched with three workers, eight-second
+request deadlines, per-symbol deduplication and a five-minute process cache.
+The terminal requests only its visible page, in batches of 12, every five minutes.
+It uses the latest available regular NSE session from a seven-day window; return
+lines use the preceding observed session close, not the beginning-of-range close.
+Different session dates are not mixed in the flow chart. Retained observations
+are labeled; failures have a one-minute retry cache and never generate candles.
+Public providers can throttle/block requests; unavailable data stays N/A.
+
+This is a **price-flow visualization**, not a live exchange order-flow feed.
+Distribution bars encode returns, not volume-at-price. Tile sparklines show
+observed closes rather than invented volume profiles. True derivatives OI,
+order-book data, volume-at-price and inferred support zones are not provided.
+Existing buildup labels remain explicitly marked as price/volume proxies.
+Quote dates and intraday session dates are shown separately and may differ.
+
 ## Universe and eligibility
 
 `src/data/fnoStocks.ts` exports a typed 180+ stock universe including the requested

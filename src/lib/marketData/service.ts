@@ -7,6 +7,7 @@ import { fetchQuoteChunks } from "@/lib/quoteBatch";
 import { readSnapshot, writeSnapshot } from "@/lib/db";
 import { browserHeaders, fetchNseQuotes, preserveQuotes, recoverChartQuotes, retry } from "./fallback";
 import { buildHistoricalContexts } from "@/lib/algo/historicalContext";
+import { normalizeIntraday, type IntradaySeries } from "@/lib/orderFlow";
 
 const TTL = 30 * 60 * 1000;
 const yahoo = new YahooFinance({
@@ -22,6 +23,38 @@ let snapshotPending: Promise<Snapshot> | undefined;
 type HistoryData = { candles: Candle[]; source: "yahoo" | "unavailable"; expires: number; warning?: string; quote?: QuoteInput };
 const historyCache = new Map<string, HistoryData>();
 const historyPending = new Map<string, Promise<HistoryData>>();
+const intradayCache = new Map<string, { value: IntradaySeries; expires: number }>();
+const intradayPending = new Map<string, Promise<IntradaySeries>>();
+
+export async function getIntradayData(instrument: Instrument): Promise<IntradaySeries> {
+  const cached = intradayCache.get(instrument.symbol);
+  if (cached && cached.expires > Date.now()) return { ...cached.value, cached: true };
+  const pending = intradayPending.get(instrument.symbol);
+  if (pending) return pending;
+  const task = (async (): Promise<IntradaySeries> => {
+    try {
+      const start = new Date(Date.now() - 7 * 24 * 60 * 60_000);
+      const signal = AbortSignal.timeout(8_000);
+      const result = await yahoo.chart(instrument.symbol, { period1: start, interval: "5m" }, { fetchOptions: { signal } });
+      const normalized = normalizeIntraday(result.quotes);
+      if (!normalized.candles.length) throw new Error("No regular-session intraday candles returned");
+      const value: IntradaySeries = { symbol: instrument.symbol, ...normalized, fetchedAt: new Date().toISOString(), cached: false };
+      intradayCache.set(instrument.symbol, { value, expires: Date.now() + 5 * 60_000 });
+      return value;
+    } catch (error) {
+      console.warn(`[order-flow] Intraday unavailable for ${instrument.symbol}`, error);
+      const value: IntradaySeries = {
+        ...(cached?.value ?? { symbol: instrument.symbol, candles: [], previousClose: null, session: null, fetchedAt: new Date().toISOString() }),
+        cached: Boolean(cached?.value.candles.length),
+        warning: cached?.value.candles.length ? "Refresh failed; last observed intraday session retained." : "Public intraday data unavailable. No synthetic candles.",
+      };
+      intradayCache.set(instrument.symbol, { value, expires: Date.now() + 60_000 });
+      return value;
+    }
+  })().finally(() => intradayPending.delete(instrument.symbol));
+  intradayPending.set(instrument.symbol, task);
+  return task;
+}
 
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 const positive = (n: unknown): n is number => finite(n) && n > 0;
